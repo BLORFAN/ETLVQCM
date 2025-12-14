@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>QCM ETLV – Rangoli Software (Paris Time)</title>
+
+<style>
+*{user-select:none;}
+input{user-select:text;}
+body{font-family:Arial;background:#f2f2f2;margin:20px;}
+h1,h2,h3{text-align:center;}
+.bloc,.question,.resultat{background:#fff;padding:14px;border-radius:8px;margin-bottom:15px;}
+.bloc{border-left:5px solid #0074D9;}
+.question{border-left:4px solid #555;}
+.btn{padding:10px 20px;font-size:16px;border-radius:8px;border:none;cursor:pointer;}
+.btn-valider{background:#28a745;color:#fff;}
+.btn-reset{background:#dc3545;color:#fff;}
+.btn-identite{background:#0074D9;color:#fff;}
+.btn-prof{background:#ff8800;color:#fff;}
+.bonne-reponse{color:#155724;font-weight:bold;}
+.mauvaise-reponse{color:#721c24;font-weight:bold;}
+#timer{font-size:26px;font-weight:bold;color:#dc3545;text-align:center;margin:8px 0;display:none;}
+#paris-clock{font-size:18px;font-weight:bold;color:#2c3e50;text-align:center;}
+footer{text-align:center;font-weight:bold;color:#0074D9;margin-top:30px;}
+</style>
+</head>
+
+<body oncontextmenu="return false;">
+
+<h1>QCM – ETLV Rangoli Software</h1>
+<h2>STI2D – Timed assessment (10 minutes)</h2>
+
+<div id="paris-clock">🕒 Paris time: --:--:--</div>
+<div id="timer">⏱️ Time remaining: 10:00</div>
+
+<!-- IDENTIFICATION -->
+<div class="bloc">
+<h3>Student identification</h3>
+
+<select id="select-eleve">
+<option value="">-- Select your name --</option>
+<option>ARFAOUI Adam</option><option>BEN_AMAR Rayan</option>
+<option>BOUSLAH Iness</option><option>CAMPAGNE Simon</option>
+<option>EBERLE Marie</option><option>HANOTAUX Jean</option>
+<option>HUMILIER Etienne</option><option>LEHN Axel</option>
+<option>LICHOLETOV Michael</option><option>NOTTALE Louis</option>
+<option>OBERLE Alexandre</option><option>TRENDEL Paul</option>
+</select><br><br>
+
+<input type="password" id="input-code-eleve" placeholder="Personal code"><br><br>
+<button class="btn btn-identite" onclick="validerIdentite()">Validate identity</button>
+
+<hr>
+<h3>Teacher access</h3>
+<input type="password" id="input-code-prof" placeholder="Teacher code"><br><br>
+<button class="btn btn-prof" onclick="autoriserProf()">Reset all QCM</button>
+
+<p id="etat-identite"></p>
+</div>
+
+<!-- QCM -->
+<form id="qcm-form" style="display:none;">
+<div id="questions-container"></div>
+<button type="button" class="btn btn-valider" id="btn-valider" onclick="corriger()">Submit</button>
+<button type="reset" class="btn btn-reset">Reset</button>
+</form>
+
+<div id="resultat" class="resultat" style="display:none;"></div>
+
+<footer>
+Dr. A. BLORFAN – Lycée ORT – ETLV 2025/2026
+</footer>
+
+<script>
+/* ===== ANTI-CHEAT ===== */
+document.addEventListener("keydown",e=>{
+ if(e.key==="F12"||(e.ctrlKey&&["c","u","s","p"].includes(e.key.toLowerCase())))e.preventDefault();
+});
+document.addEventListener("visibilitychange",()=>{if(document.hidden)verrouiller();});
+window.addEventListener("blur",verrouiller);
+
+/* ===== GOOGLE SHEETS ===== */
+const WEB_APP_URL =
+"https://script.google.com/macros/s/AKfycbzIL7jTaq1ohGs478LJOihMUGrEgMMMW-eHd4961WHf7DY7wp4kG-OByGHsfUCtDLaN/exec";
+
+/* ===== CODES ===== */
+const PROF_CODE="15101971";
+const ELEVE_CODES={
+"ARFAOUI Adam":"1001","BEN_AMAR Rayan":"1002","BOUSLAH Iness":"1003",
+"CAMPAGNE Simon":"1004","EBERLE Marie":"1005","HANOTAUX Jean":"1006",
+"HUMILIER Etienne":"1007","LEHN Axel":"1008","LICHOLETOV Michael":"1009",
+"NOTTALE Louis":"1010","OBERLE Alexandre":"1011","TRENDEL Paul":"1012"
+};
+
+let CURRENT_KEY="",CURRENT_NAME="",CURRENT_CODE="";
+let identiteValidee=false,verrouille=false;
+
+/* ===== QUESTIONS ===== */
+const questions = [
+{
+question:"In a digital Rangoli created with vector software, why are layers essential?",
+choix:["Increase file size","Separate and organise geometric elements","Export faster","Apply gradients"],
+bonnes:["Separate and organise geometric elements"],
+explication:"Layers allow independent manipulation of shapes and symmetry."
+},
+
+{
+question:"Which transformation tool best creates radial Rangoli symmetry?",
+choix:["Translation","Rotation","Skew","Freehand distortion"],
+bonnes:["Rotation"],
+explication:"Rotation around a central axis ensures radial symmetry."
+},
+
+{
+question:"Why is vector format preferred for Rangoli design?",
+choix:["Better for photos","Lossless scaling","Low resolution","Fast printing"],
+bonnes:["Lossless scaling"],
+explication:"Vector graphics scale without quality loss."
+},
+
+{
+question:"Main advantage of exporting Rangoli as PNG?",
+choix:["Editable","Transparency","Infinite scale","Smaller than SVG"],
+bonnes:["Transparency"],
+explication:"PNG supports transparent backgrounds."
+},
+
+{
+question:"Which rule ensures cultural authenticity in digital Rangoli design?",
+choix:["Asymmetry","Textures","Geometric symmetry","Photo realism"],
+bonnes:["Geometric symmetry"],
+explication:"Traditional Rangoli relies on geometry and symmetry."
+},
+
+/* ===== NEW INKSCAPE-SPECIFIC QUESTIONS ===== */
+
+{
+question:"Which Inkscape tool is the most efficient to duplicate shapes evenly around a circle?",
+choix:["Bezier tool","Clone tool","Tiled clones tool","Freehand drawing tool"],
+bonnes:["Tiled clones tool"],
+explication:"The tiled clones tool allows precise radial duplication, ideal for Rangoli symmetry."
+},
+
+{
+question:"Why is the Align and Distribute panel crucial when designing a Rangoli in Inkscape?",
+choix:["To colour objects","To centre and balance shapes accurately","To convert vectors to bitmap","To manage layers"],
+bonnes:["To centre and balance shapes accurately"],
+explication:"Rangoli designs require perfect alignment to maintain visual symmetry."
+},
+
+{
+question:"What is the advantage of grouping objects before applying transformations in Inkscape?",
+choix:["Reduce file size","Apply transformations to multiple shapes at once","Change colours faster","Export higher resolution"],
+bonnes:["Apply transformations to multiple shapes at once"],
+explication:"Grouping ensures consistent transformations on complex Rangoli elements."
+},
+
+{
+question:"Which Inkscape feature helps ensure identical stroke width on all Rangoli shapes?",
+choix:["Fill and Stroke panel","Gradient tool","Eraser tool","Bitmap trace"],
+bonnes:["Fill and Stroke panel"],
+explication:"The Fill and Stroke panel controls outline thickness consistently."
+},
+
+{
+question:"Why is snapping useful when creating geometric Rangoli patterns?",
+choix:["To add colours automatically","To align objects precisely on guides","To smooth freehand lines","To reduce file size"],
+bonnes:["To align objects precisely on guides"],
+explication:"Snapping ensures geometric precision and symmetry."
+}
+];
+
+
+/* ===== DISPLAY QUESTIONS ===== */
+const container=document.getElementById("questions-container");
+questions.forEach((q,i)=>{
+ let d=document.createElement("div");
+ d.className="question";
+ d.innerHTML=`<h3>Question ${i+1}</h3><p>${q.question}</p>`;
+ q.choix.forEach(c=>{
+  d.innerHTML+=`<label><input type="radio" name="q${i}" value="${c}"> ${c}</label><br>`;
+ });
+ d.innerHTML+=`<div id="exp${i}" style="display:none;"></div>`;
+ container.appendChild(d);
+});
+
+/* ===== PARIS TIME CLOCK ===== */
+function updateParisTime(){
+ const parisTime=new Intl.DateTimeFormat('fr-FR',{
+  timeZone:'Europe/Paris',
+  hour:'2-digit',minute:'2-digit',second:'2-digit'
+ }).format(new Date());
+ document.getElementById("paris-clock").innerText="🕒 Paris time: "+parisTime;
+}
+setInterval(updateParisTime,1000);
+updateParisTime();
+
+/* ===== TIMER 10 MIN ===== */
+let timeLeft=600,timerInterval=null;
+function startTimer(){
+ document.getElementById("timer").style.display="block";
+ timerInterval=setInterval(()=>{
+  let m=Math.floor(timeLeft/60),s=timeLeft%60;
+  document.getElementById("timer").innerText=`⏱️ Time remaining: ${m}:${String(s).padStart(2,"0")}`;
+  if(timeLeft<=0){
+   clearInterval(timerInterval);
+   alert("⏰ Time over – automatic submission.");
+   corriger();verrouiller();
+  }
+  timeLeft--;
+ },1000);
+}
+
+/* ===== IDENTIFICATION ===== */
+function validerIdentite(){
+ const nom=document.getElementById("select-eleve").value;
+ const code=document.getElementById("input-code-eleve").value;
+ if(!nom||!code)return alert("Name and code required.");
+ if(ELEVE_CODES[nom]!==code)return alert("Incorrect identity.");
+ const key="QCM_RANGOLI_"+nom+"_"+code;
+ if(localStorage.getItem(key))return alert("QCM already completed.");
+
+ CURRENT_KEY=key;CURRENT_NAME=nom;CURRENT_CODE=code;
+ identiteValidee=true;
+ document.getElementById("etat-identite").innerText="✅ Identity validated. Timer started.";
+ document.getElementById("qcm-form").style.display="block";
+ startTimer();
+}
+
+/* ===== CORRECTION + GOOGLE SHEETS ===== */
+function corriger(){
+ if(timerInterval)clearInterval(timerInterval);
+ let score=0;
+ questions.forEach((q,i)=>{
+  const r=document.querySelector(`input[name="q${i}"]:checked`);
+  const e=document.getElementById("exp"+i);e.style.display="block";
+  if(r&&q.bonnes.includes(r.value)){score++;e.innerHTML="✔ "+q.explication;}
+  else e.innerHTML="✖ Correct: "+q.bonnes[0];
+ });
+
+ localStorage.setItem(CURRENT_KEY,"DONE");
+ document.getElementById("btn-valider").disabled=true;
+
+ const note20=(score/questions.length*20).toFixed(1);
+ document.getElementById("resultat").style.display="block";
+ document.getElementById("resultat").innerHTML=
+ `<h3>Final score</h3><p><b>${score}/${questions.length}</b> → ${note20}/20</p>`;
+
+ fetch(WEB_APP_URL,{
+  method:"POST",
+  body:JSON.stringify({
+   nom:CURRENT_NAME,code:CURRENT_CODE,
+   score:score,note20:note20,
+   dateParis:new Intl.DateTimeFormat('fr-FR',{
+     timeZone:'Europe/Paris',
+     dateStyle:'short',timeStyle:'medium'
+   }).format(new Date()),
+   qcm:"ETLV_RANGOLI"
+  })
+ });
+}
+
+/* ===== LOCK ===== */
+function verrouiller(){
+ if(!identiteValidee||verrouille)return;
+ verrouille=true;
+ document.getElementById("qcm-form").style.display="none";
+ alert("⚠️ Window change detected. QCM locked.");
+}
+
+/* ===== TEACHER ===== */
+function autoriserProf(){
+ if(document.getElementById("input-code-prof").value===PROF_CODE){
+  localStorage.clear();alert("All QCM reset.");location.reload();
+ }else alert("Incorrect teacher code.");
+}
+</script>
+
+</body>
+</html>
